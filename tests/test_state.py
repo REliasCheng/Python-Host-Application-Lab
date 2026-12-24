@@ -46,3 +46,10 @@ def test_disconnected_state_cannot_fail() -> None:
     with pytest.raises(InvalidTransitionError):
         state.fail(RuntimeError())
 
+
+def test_repeating_error_transition_preserves_reason() -> None:
+    state = ConnectionStateMachine()
+    state.transition(ConnectionState.CONNECTING)
+    state.fail("open failed")
+    assert state.transition(ConnectionState.ERROR) == ConnectionState.ERROR
+    assert state.last_error == "open failed"
