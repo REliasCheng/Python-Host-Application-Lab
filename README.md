@@ -146,3 +146,9 @@ File → Export transcript 可保存本次应用已记录的消息。每行包�
 ## License Boundary
 
 根目录 MIT License 仅覆盖本仓库原创的 Python 源码、测试、Markdown 文档和 SVG。PyQt5、pyserial、pytest 等第三方依赖由用户单独安装并遵循各自许可证；仓库不包含课程源码、课件、未知来源图片、字体、安装包或外部设备固件。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## GUI compatibility and failure tests
+
+The optional GUI pins PyQt5 5.15.11 and PyQt5-sip 12.20.1. The [Linux wheel and type checks](https://github.com/REliasCheng/Python-Host-Application-Lab/actions/runs/51536461929) with 5.15.12 and 12.20.2 exposed an offscreen process crash and a QIODevice flag type error. The earlier [passing installation](https://github.com/REliasCheng/Python-Host-Application-Lab/actions/runs/43342263004) used the pinned pair. These runs do not isolate a single dependency as the cause. Recheck both installed-wheel GUI jobs and static typing before changing either pin.
+
+With the test dependencies installed, run `python -m pytest` to exercise the configured coverage scope. [Backend tests](tests/test_application.py) check open-state reporting, short writes and fragmented input across idle reads. [State tests](tests/test_state.py) check that a repeated error transition keeps the original reason. Mock and offscreen tests do not verify a physical serial link.
