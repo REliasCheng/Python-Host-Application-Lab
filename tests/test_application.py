@@ -293,3 +293,55 @@ def test_serial_config_accepts_finite_boundaries() -> None:
                           read_timeout=0)
     assert config.read_timeout == 0
 
+
+def test_open_must_change_backend_state() -> None:
+    class SilentOpen(MockSerialBackend):
+        def open(self, config: SerialConfig) -> None:
+            pass
+
+    app = HostApplication(SilentOpen())
+    with pytest.raises(CommunicationError, match="did not enter the open state"):
+        app.connect(SerialConfig("MOCK0"))
+    assert app.state == ConnectionState.ERROR
+    assert not app.backend.is_open
+    app.disconnect()
+    assert app.state == ConnectionState.DISCONNECTED
+
+
+@pytest.mark.parametrize("short_count", [0, 3, 7])
+def test_short_write_never_records_a_completed_command(short_count: int) -> None:
+    class ShortWrite(MockSerialBackend):
+        def write(self, payload: bytes) -> int:
+            assert payload == b"status\r\n"
+            return short_count
+
+    app = HostApplication(ShortWrite())
+    app.connect(SerialConfig("MOCK0"))
+    with pytest.raises(CommunicationError, match=f"expected 8 bytes, wrote {short_count}"):
+        app.send_command("status")
+    assert app.state == ConnectionState.ERROR
+    assert app.transcript_jsonl() == ""
+    app.disconnect()
+    assert not app.backend.is_open
+
+
+def test_empty_read_keeps_the_partial_frame_and_connection() -> None:
+    class IdleRead(MockSerialBackend):
+        idle = False
+
+        def read(self, max_bytes: int, timeout: float) -> bytes:
+            return b"" if self.idle else super().read(max_bytes, timeout)
+
+    backend = IdleRead()
+    app = HostApplication(backend)
+    app.connect(SerialConfig("MOCK0"))
+    backend.queue_receive(b"par")
+    assert app.poll() == []
+    backend.idle = True
+    assert app.poll() == []
+    assert app.state == ConnectionState.CONNECTED
+    assert not app.messages
+    backend.idle = False
+    backend.queue_receive(b"tial\n")
+    assert [message.text for message in app.poll()] == ["partial"]
+    app.disconnect()
